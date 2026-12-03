@@ -166,11 +166,8 @@ Results are printed as a table in the terminal and saved to `eval/results.md`.
 
 ## Screenshots
 
-> Add screenshots of your running app before publishing to GitHub.
-
-| Chat & Grounded Answer | Expandable Source Citations |
-| --- | --- |
-| ![Chat UI placeholder](docs/screenshot-chat.png) | ![Sources placeholder](docs/screenshot-sources.png) |
+![Answer with sources](screenshots/answer.png)
+![Out-of-scope question](screenshots/idk.png)
 
 ---
 
