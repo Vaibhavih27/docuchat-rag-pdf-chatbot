@@ -1,0 +1,62 @@
+[
+  {
+    "question": "What are the doses of Vildagliptin and Metformin in the tablets?",
+    "expected_keywords": ["50 mg", "250 mg"],
+    "expected_page": 1
+  },
+  {
+    "question": "Which polymers were used to create the matrix?",
+    "expected_keywords": ["K100M", "K4M", "Carbopol", "Ethyl cellulose"],
+    "expected_page": 1
+  },
+  {
+    "question": "Which formulation showed the most favourable outcomes?",
+    "expected_keywords": ["F2"],
+    "expected_page": 1
+  },
+  {
+    "question": "What is the compression weight and punch size of the tablet?",
+    "expected_keywords": ["600 mg", "11.9 mm"],
+    "expected_page": 2
+  },
+  {
+    "question": "What gas-generating agent is used in the tablets?",
+    "expected_keywords": ["sodium bicarbonate"],
+    "expected_page": 2
+  },
+  {
+    "question": "What are the dissolution conditions (medium, apparatus, RPM)?",
+    "expected_keywords": ["0.01 M", "Basket", "100"],
+    "expected_page": 4
+  },
+  {
+    "question": "What is the buoyancy lag time of formulation F2?",
+    "expected_keywords": ["41"],
+    "expected_page": 8
+  },
+  {
+    "question": "What is the swelling index of F2?",
+    "expected_keywords": ["90.10", "90.1"],
+    "expected_page": 9
+  },
+  {
+    "question": "What stability test conditions were used for F2?",
+    "expected_keywords": ["40", "75"],
+    "expected_page": 6
+  },
+  {
+    "question": "Which release kinetics model fits best according to the discussion?",
+    "expected_keywords": ["first order"],
+    "expected_page": 14
+  },
+  {
+    "question": "What further studies are recommended in the conclusion?",
+    "expected_keywords": ["in vivo"],
+    "expected_page": 14
+  },
+  {
+    "question": "What was the detection wavelength for Vildagliptin and Metformin?",
+    "expected_keywords": ["210", "218"],
+    "expected_page": 3
+  }
+]
