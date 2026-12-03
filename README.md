@@ -180,3 +180,19 @@ Results are printed as a table in the terminal and saved to `eval/results.md`.
 - **Query Rewriting for Follow-Ups**: Rewrite ambiguous follow-up questions (e.g., *"How much does it cost?"*) into standalone queries using chat history before vector retrieval.
 - **Weighted / Learned Sparse Retrieval**: Tune RRF weights or upgrade BM25 to SPLADE for learned term expansion.
 - **OCR Fallback**: Integrate `pytesseract` or a multimodal parser for scanned/image-only PDFs.
+
+## Evaluation
+
+Evaluated on one research paper (90 chunks) with 12 questions
+(answer generation tested on 8). Top-K = 4.
+
+| Configuration | Retrieval Hit Rate | Answer Keyword Match | Avg Latency |
+|---|---|---|---|
+| basic | 75.0% (9/12) | 62.5% (5/8) | 1.11 s |
+| + reranking | 100% (12/12) | 100% (8/8) | 1.59 s |
+| + hybrid | 91.7% (11/12) | 87.5% (7/8) | 1.10 s |
+| + reranking + hybrid | 100% (12/12) | 87.5% (7/8) | 1.48 s |
+
+**Finding:** Cross-encoder reranking gave the largest improvement.
+**Limitation:** small test set (1 document, 12 questions); results may differ on other documents.
+
