@@ -7,6 +7,7 @@ from rag.chunker import chunk_pages
 from rag.llm import MissingAPIKeyError, generate_answer, get_active_provider_info
 from rag.loader import PDFExtractionError, extract_pages_from_pdf
 from rag.reranker import Reranker
+from rag.summarizer import is_summary_request, summarize_document
 from rag.vectorstore import RetrievedChunk, VectorStore
 
 # Load .env variables once at startup.
@@ -124,6 +125,11 @@ def main() -> None:
             value=True,
             help="Retrieve top 20 candidates, then rerank with a cross-encoder to select the best Top-K.",
         )
+        use_summarize_mode = st.toggle(
+            "Enable summarize mode",
+            value=True,
+            help="Detect summary/overview questions and summarize the whole document in two stages.",
+        )
 
         invalid_chunk_config = chunk_overlap >= chunk_size
         if invalid_chunk_config:
@@ -209,30 +215,43 @@ def main() -> None:
         ]
 
         with st.chat_message("assistant"):
-            with st.spinner("Searching documents and generating answer..."):
+            run_summarize = use_summarize_mode and is_summary_request(prompt)
+            spinner_msg = (
+                "Summarizing full document in two stages..."
+                if run_summarize
+                else "Searching documents and generating answer..."
+            )
+            with st.spinner(spinner_msg):
                 try:
-                    # Fetch 20 candidates when reranking is ON, otherwise just top_k.
-                    candidate_k = 20 if use_reranking else top_k
-                    if use_hybrid:
-                        candidates = vector_store.hybrid_query(
-                            prompt, top_k=candidate_k
+                    if run_summarize:
+                        all_chunks = vector_store.get_all_chunks()
+                        answer, retrieved_chunks = summarize_document(
+                            question=prompt,
+                            chunks=all_chunks,
                         )
                     else:
-                        candidates = vector_store.query(prompt, top_k=candidate_k)
+                        # Fetch 20 candidates when reranking is ON, otherwise just top_k.
+                        candidate_k = 20 if use_reranking else top_k
+                        if use_hybrid:
+                            candidates = vector_store.hybrid_query(
+                                prompt, top_k=candidate_k
+                            )
+                        else:
+                            candidates = vector_store.query(prompt, top_k=candidate_k)
 
-                    # Rerank the candidate pool down to top_k when reranking is ON.
-                    if use_reranking:
-                        retrieved_chunks = get_reranker().rerank(
-                            prompt, candidates, top_k=top_k
+                        # Rerank the candidate pool down to top_k when reranking is ON.
+                        if use_reranking:
+                            retrieved_chunks = get_reranker().rerank(
+                                prompt, candidates, top_k=top_k
+                            )
+                        else:
+                            retrieved_chunks = candidates
+
+                        answer = generate_answer(
+                            question=prompt,
+                            chunks=retrieved_chunks,
+                            chat_history=prior_history,
                         )
-                    else:
-                        retrieved_chunks = candidates
-
-                    answer = generate_answer(
-                        question=prompt,
-                        chunks=retrieved_chunks,
-                        chat_history=prior_history,
-                    )
                     st.markdown(answer)
                     _render_sources(retrieved_chunks)
 

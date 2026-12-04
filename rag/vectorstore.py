@@ -261,6 +261,36 @@ class VectorStore:
         }
         return sorted(filenames)
 
+    def get_all_chunks(self) -> list[RetrievedChunk]:
+        """Return all stored chunks ordered by filename, page, and chunk index."""
+        if self.count() == 0:
+            return []
+
+        data = self._collection.get(include=["documents", "metadatas"])
+        documents = data.get("documents") or []
+        metadatas = data.get("metadatas") or []
+
+        items: list[tuple[tuple[str, int, int], RetrievedChunk]] = []
+        for doc, meta in zip(documents, metadatas):
+            meta = meta or {}
+            filename = str(meta.get("filename", "Unknown"))
+            page = int(meta.get("page", 0))
+            chunk_idx = int(meta.get("chunk_index", 0))
+            items.append(
+                (
+                    (filename, page, chunk_idx),
+                    RetrievedChunk(
+                        text=doc,
+                        filename=filename,
+                        page=page,
+                        score=1.0,
+                    ),
+                )
+            )
+
+        items.sort(key=lambda pair: pair[0])
+        return [chunk for _, chunk in items]
+
     def count(self) -> int:
         """Return the total number of chunks currently stored."""
         return self._collection.count()

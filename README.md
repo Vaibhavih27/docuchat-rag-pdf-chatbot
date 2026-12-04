@@ -40,7 +40,8 @@ flowchart LR
 - **Local Embeddings + Persistent Vector DB**: Uses `all-MiniLM-L6-v2` locally (no embedding API cost) and persists vectors in ChromaDB on disk.
 - **Hybrid Search (BM25 + Vector Search)**: Combines exact keyword matching (`rank_bm25`) with semantic vector search using **Reciprocal Rank Fusion (RRF)**—toggleable in the sidebar.
 - **Cross-Encoder Reranking**: Optionally retrieves top 20 candidates and reranks them with `cross-encoder/ms-marco-MiniLM-L-6-v2` before sending the best `top_k` to the LLM.
-- **Tunable RAG Controls**: Sidebar sliders for `chunk_size`, `chunk_overlap`, and `top_k`, toggles for hybrid search and reranking, plus a **Clear / Reset Knowledge Base** button.
+- **Two-Stage Summarize Mode**: Automatically detects summary/overview requests (`"summarize"`, `"overview"`, `"summary"`) when enabled in the sidebar, summarizes chunks in groups first, and combines them into a full-document summary.
+- **Tunable RAG Controls**: Sidebar sliders for `chunk_size`, `chunk_overlap`, and `top_k`, toggles for hybrid search, reranking, and summarize mode, plus a **Clear / Reset Knowledge Base** button.
 - **Clear Error Handling**: Helpful UI feedback for empty PDFs, scanned/image-only PDFs with no selectable text, invalid chunk settings, and missing API keys.
 
 ---
@@ -56,12 +57,14 @@ chat-with-your-pdf/
 │   ├── chunker.py          # Overlapping character splitter with boundary snapping
 │   ├── vectorstore.py      # Local embeddings, ChromaDB, and BM25 + RRF hybrid search
 │   ├── reranker.py         # Cross-encoder reranking (ms-marco-MiniLM-L-6-v2)
+│   ├── summarizer.py       # Keyword detection and two-stage document summarization
 │   └── llm.py              # Configurable Gemini / Claude API wrapper
 ├── tests/
 │   ├── test_chunker.py     # Chunking, overlap, and parameter validation tests
 │   ├── test_eval.py        # Evaluation scoring and prerequisite checks
 │   ├── test_loader.py      # Empty / scanned / invalid PDF handling tests
-│   └── test_retrieval.py   # End-to-end embedding, hybrid, reranking, and reset tests
+│   ├── test_retrieval.py   # End-to-end embedding, hybrid, reranking, and reset tests
+│   └── test_summarizer.py  # Summarize-mode detection and two-stage pipeline tests
 ├── eval/
 │   ├── eval_questions.json # Template evaluation dataset (question, keywords, page)
 │   └── run_eval.py         # Benchmarks basic, +reranking, +hybrid, +reranking+hybrid
@@ -146,6 +149,7 @@ Results are printed as a table in the terminal and saved to `eval/results.md`.
 3. **Embed & Index (`rag/vectorstore.py`)**: Each chunk is converted into a 384-dimensional dense vector using `sentence-transformers` (`all-MiniLM-L6-v2`) and upserted into a persistent ChromaDB collection configured with cosine similarity. An in-memory BM25 keyword index is rebuilt alongside it.
 4. **Retrieve & Rerank (`rag/vectorstore.py`, `rag/reranker.py`)**: When you ask a question, hybrid search runs both vector search and BM25 keyword search, fuses them with Reciprocal Rank Fusion (RRF), and (when reranking is enabled) passes the top 20 candidates through `cross-encoder/ms-marco-MiniLM-L-6-v2` to keep the best `top_k` passages.
 5. **Grounded Generation (`rag/llm.py`)**: The retrieved passages, recent chat turns, and the user's question are sent to Gemini or Claude with a strict system prompt requiring answers to stay grounded in the provided passages.
+6. **Two-Stage Summarize Mode (`rag/summarizer.py`)**: Normal top-K retrieval only sees a few chunks, which misses most of a long PDF. When **Enable summarize mode** is ON and a question contains `"summarize"`, `"overview"`, or `"summary"`, the app reads all stored chunks in page order, summarizes them in groups (Stage 1), and combines those group summaries into a final whole-document answer (Stage 2).
 
 ### How Hybrid Search Works & Its Limitations
 
