@@ -1,4 +1,7 @@
+
 # 📄 Chat with your PDF (RAG Chatbot)
+
+**Live demo:** https://docuchat-rag-pdf-chatbot-v3xeer6yhj7vhrbhnk3txb.streamlit.app/
 
 A clean, modular **Retrieval-Augmented Generation (RAG)** web application built with Python, Streamlit, ChromaDB, Sentence-Transformers, and configurable LLM backends (**Google Gemini** or **Anthropic Claude**).
 
