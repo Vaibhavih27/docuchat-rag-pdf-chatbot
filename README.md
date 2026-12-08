@@ -176,7 +176,7 @@ Results are printed as a table in the terminal and saved to `eval/results.md`.
 
 ![Answer with sources](screenshots/answer.png)
 ![Out-of-scope question](screenshots/idk.png)
-
+![Follow-up question rewritten into a standalone query](screenshots/followup.png)
 ---
 
 ## Future Improvements
