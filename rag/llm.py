@@ -24,6 +24,14 @@ Rules:
 3. Do not invent facts or use outside knowledge.
 4. When relevant, mention the source filename and page number."""
 
+REWRITE_SYSTEM_PROMPT = """You rewrite follow-up questions into standalone search queries.
+Given recent conversation turns and a follow-up question, rewrite the follow-up so it makes complete sense without the chat history.
+
+Rules:
+1. Preserve the user's intent and specific terms from the conversation.
+2. If the question is already standalone, return it as-is.
+3. Return ONLY the rewritten question, with no quotes or explanation."""
+
 
 class MissingAPIKeyError(Exception):
     """Raised when the selected LLM provider is missing a valid API key."""
@@ -131,6 +139,7 @@ def _call_gemini(
     model_name: str,
     history: list[dict[str, str]],
     current_prompt: str,
+    system_prompt: str = SYSTEM_PROMPT,
 ) -> str:
     client = genai.Client(api_key=api_key)
 
@@ -156,7 +165,7 @@ def _call_gemini(
         model=model_name,
         contents=contents,
         config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
+            system_instruction=system_prompt,
             temperature=0.2,
         ),
     )
@@ -168,6 +177,7 @@ def _call_claude(
     model_name: str,
     history: list[dict[str, str]],
     current_prompt: str,
+    system_prompt: str = SYSTEM_PROMPT,
 ) -> str:
     client = Anthropic(api_key=api_key)
 
@@ -178,7 +188,7 @@ def _call_claude(
         model=model_name,
         max_tokens=1024,
         temperature=0.2,
-        system=SYSTEM_PROMPT,
+        system=system_prompt,
         messages=messages,
     )
 
@@ -186,6 +196,57 @@ def _call_claude(
         block.text for block in response.content if getattr(block, "type", None) == "text"
     ]
     return "\n".join(text_parts).strip() or "I don't know based on the provided documents."
+
+
+def rewrite_query(
+    question: str,
+    chat_history: list[dict] | None = None,
+    provider: str | None = None,
+) -> str:
+    """
+    Rewrite a follow-up question into a standalone search query using recent chat turns.
+
+    Skips calling the LLM when there is no chat history, and falls back to the
+    original question if the LLM call fails (e.g., 429 or 503 errors).
+    """
+    history = _trim_history(chat_history)
+    if not history or not question.strip():
+        return question
+
+    history_lines = [
+        f"{'User' if msg['role'] == 'user' else 'Assistant'}: {msg['content']}"
+        for msg in history
+    ]
+    rewrite_prompt = (
+        "Recent conversation:\n"
+        + "\n".join(history_lines)
+        + f"\n\nFollow-up question: {question}\n\nStandalone question:"
+    )
+
+    try:
+        selected_provider, api_key, model_name = _get_provider_config(provider)
+        if selected_provider == "gemini":
+            rewritten = _call_gemini(
+                api_key,
+                model_name,
+                history=[],
+                current_prompt=rewrite_prompt,
+                system_prompt=REWRITE_SYSTEM_PROMPT,
+            )
+        else:
+            rewritten = _call_claude(
+                api_key,
+                model_name,
+                history=[],
+                current_prompt=rewrite_prompt,
+                system_prompt=REWRITE_SYSTEM_PROMPT,
+            )
+
+        cleaned = rewritten.strip().strip('"').strip("'")
+        return cleaned or question
+    except Exception:
+        # Never block retrieval if query rewriting hits a transient API error.
+        return question
 
 
 def generate_answer(

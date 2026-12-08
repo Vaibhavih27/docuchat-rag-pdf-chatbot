@@ -4,7 +4,12 @@ from dotenv import load_dotenv
 import streamlit as st
 
 from rag.chunker import chunk_pages
-from rag.llm import MissingAPIKeyError, generate_answer, get_active_provider_info
+from rag.llm import (
+    MissingAPIKeyError,
+    generate_answer,
+    get_active_provider_info,
+    rewrite_query,
+)
 from rag.loader import PDFExtractionError, extract_pages_from_pdf
 from rag.reranker import Reranker
 from rag.summarizer import is_summary_request, summarize_document
@@ -195,6 +200,8 @@ def main() -> None:
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            if message["role"] == "assistant" and message.get("rewritten_query"):
+                st.caption(f"Searched as: *{message['rewritten_query']}*")
             if message["role"] == "assistant" and message.get("sources"):
                 _render_sources(message["sources"])
 
@@ -223,6 +230,7 @@ def main() -> None:
             )
             with st.spinner(spinner_msg):
                 try:
+                    rewritten_to_display: str | None = None
                     if run_summarize:
                         all_chunks = vector_store.get_all_chunks()
                         answer, retrieved_chunks = summarize_document(
@@ -230,19 +238,30 @@ def main() -> None:
                             chunks=all_chunks,
                         )
                     else:
+                        # Rewrite follow-up questions into standalone queries when history exists.
+                        search_query = (
+                            rewrite_query(prompt, chat_history=prior_history)
+                            if prior_history
+                            else prompt
+                        )
+                        if search_query.strip().lower() != prompt.strip().lower():
+                            rewritten_to_display = search_query
+
                         # Fetch 20 candidates when reranking is ON, otherwise just top_k.
                         candidate_k = 20 if use_reranking else top_k
                         if use_hybrid:
                             candidates = vector_store.hybrid_query(
-                                prompt, top_k=candidate_k
+                                search_query, top_k=candidate_k
                             )
                         else:
-                            candidates = vector_store.query(prompt, top_k=candidate_k)
+                            candidates = vector_store.query(
+                                search_query, top_k=candidate_k
+                            )
 
                         # Rerank the candidate pool down to top_k when reranking is ON.
                         if use_reranking:
                             retrieved_chunks = get_reranker().rerank(
-                                prompt, candidates, top_k=top_k
+                                search_query, candidates, top_k=top_k
                             )
                         else:
                             retrieved_chunks = candidates
@@ -253,6 +272,8 @@ def main() -> None:
                             chat_history=prior_history,
                         )
                     st.markdown(answer)
+                    if rewritten_to_display:
+                        st.caption(f"Searched as: *{rewritten_to_display}*")
                     _render_sources(retrieved_chunks)
 
                     # Save turn to session history only after a successful response.
@@ -261,6 +282,7 @@ def main() -> None:
                         {
                             "role": "assistant",
                             "content": answer,
+                            "rewritten_query": rewritten_to_display,
                             "sources": [
                                 {
                                     "filename": c.filename,

@@ -38,7 +38,7 @@ flowchart LR
 - **Multi-PDF Support**: Upload and query across multiple PDF documents in one knowledge base.
 - **Source Citations**: Every answer includes an expandable **Sources** section listing each retrieved passage, its source filename, page number, and cosine similarity score.
 - **Grounded Prompting**: Instructs the LLM to answer *only* from retrieved context and respond with `"I don't know based on the provided documents."` when the answer isn't present.
-- **Multi-Turn Chat History**: Passes recent conversation turns to the LLM so follow-up questions work naturally.
+- **Multi-Turn Chat History & Query Rewriting**: Passes recent conversation turns to the LLM and rewrites follow-up questions into standalone queries before retrieval (with automatic fallback on API errors).
 - **Configurable LLM Provider**: Switch between **Gemini** and **Claude** via `.env` with zero code changes.
 - **Local Embeddings + Persistent Vector DB**: Uses `all-MiniLM-L6-v2` locally (no embedding API cost) and persists vectors in ChromaDB on disk.
 - **Hybrid Search (BM25 + Vector Search)**: Combines exact keyword matching (`rank_bm25`) with semantic vector search using **Reciprocal Rank Fusion (RRF)**—toggleable in the sidebar.
@@ -66,6 +66,7 @@ chat-with-your-pdf/
 │   ├── test_chunker.py     # Chunking, overlap, and parameter validation tests
 │   ├── test_eval.py        # Evaluation scoring and prerequisite checks
 │   ├── test_loader.py      # Empty / scanned / invalid PDF handling tests
+│   ├── test_query_rewrite.py # Follow-up query rewriting and fallback tests
 │   ├── test_retrieval.py   # End-to-end embedding, hybrid, reranking, and reset tests
 │   └── test_summarizer.py  # Summarize-mode detection and two-stage pipeline tests
 ├── eval/
@@ -150,7 +151,7 @@ Results are printed as a table in the terminal and saved to `eval/results.md`.
 1. **Extract with Metadata (`rag/loader.py`)**: Each uploaded PDF is read page by page via `pypdf`. Every page keeps its `filename` and 1-based `page` number so answers can be traced back to exact pages.
 2. **Split with Overlap (`rag/chunker.py`)**: Long pages are split into smaller chunks (default `500` characters) with `100` characters of overlap so ideas that cross a boundary aren't cut in half. The splitter snaps back to nearby whitespace/newlines so words stay intact.
 3. **Embed & Index (`rag/vectorstore.py`)**: Each chunk is converted into a 384-dimensional dense vector using `sentence-transformers` (`all-MiniLM-L6-v2`) and upserted into a persistent ChromaDB collection configured with cosine similarity. An in-memory BM25 keyword index is rebuilt alongside it.
-4. **Retrieve & Rerank (`rag/vectorstore.py`, `rag/reranker.py`)**: When you ask a question, hybrid search runs both vector search and BM25 keyword search, fuses them with Reciprocal Rank Fusion (RRF), and (when reranking is enabled) passes the top 20 candidates through `cross-encoder/ms-marco-MiniLM-L-6-v2` to keep the best `top_k` passages.
+4. **Query Rewriting & Retrieve/Rerank (`rag/llm.py`, `rag/vectorstore.py`, `rag/reranker.py`)**: If chat history exists, follow-up questions are rewritten into standalone queries before retrieval (skipping on the first turn and falling back to the original question on API errors). Hybrid search then runs vector search + BM25, fuses them via RRF, and (when reranking is enabled) passes the top 20 candidates through `cross-encoder/ms-marco-MiniLM-L-6-v2` to keep the best `top_k` passages.
 5. **Grounded Generation (`rag/llm.py`)**: The retrieved passages, recent chat turns, and the user's question are sent to Gemini or Claude with a strict system prompt requiring answers to stay grounded in the provided passages.
 6. **Two-Stage Summarize Mode (`rag/summarizer.py`)**: Normal top-K retrieval only sees a few chunks, which misses most of a long PDF. When **Enable summarize mode** is ON and a question contains `"summarize"`, `"overview"`, or `"summary"`, the app reads all stored chunks in page order, summarizes them in groups (Stage 1), and combines those group summaries into a final whole-document answer (Stage 2).
 
@@ -181,7 +182,6 @@ Results are printed as a table in the terminal and saved to `eval/results.md`.
 ## Future Improvements
 
 - **LLM-as-a-Judge Evaluation**: Extend `eval/run_eval.py` with **RAGAS** or **TruLens** metrics (*Faithfulness*, *Context Precision*, and *Answer Relevance*) beyond keyword/page matching.
-- **Query Rewriting for Follow-Ups**: Rewrite ambiguous follow-up questions (e.g., *"How much does it cost?"*) into standalone queries using chat history before vector retrieval.
 - **Weighted / Learned Sparse Retrieval**: Tune RRF weights or upgrade BM25 to SPLADE for learned term expansion.
 - **OCR Fallback**: Integrate `pytesseract` or a multimodal parser for scanned/image-only PDFs.
 
